@@ -60,12 +60,55 @@ local function reputation(previous)
     if seen > 0 then return reps, seen end
 end
 
+-- Missing data is different from zero. Keep each quest independent.
+local function status(value)
+    if not visible(value) then return end
+    if value == true or value == 1 then return 1 end
+    if value == false or value == 0 then return 0 end
+    if value == -1 then return -1 end
+end
+
+local function questState(api, info, id)
+    if status(info.isFailed) == 1 or status(info.isComplete) == -1 then return -1 end
+    if api.IsComplete then
+        local ok, value = pcall(api.IsComplete, id)
+        if ok and status(value) then return status(value) end
+    end
+    return status(info.isComplete)
+end
+
+local function amount(n)
+    if integer(n) and n >= 0 and n < 100000000 then return n end
+    return -1
+end
+
+-- Compact records use four leading separators. Labels may contain slashes.
+local function objective(row)
+    if not visible(row) or type(row) ~= "table" then return end
+    local text, kind = row.text, row.type
+    if not visible(text) or type(text) ~= "string" or #text > 480 then text = "" end
+    if not visible(kind) or type(kind) ~= "string" or not kind:match("^%a+$") or #kind > 24 then kind = "other" end
+    text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", ""):gsub('[%c"\\|]', ' ')
+    return table.concat({amount(row.numFulfilled), amount(row.numRequired),
+        status(row.finished) or -1, kind, text}, "/")
+end
+
+local function collectObjectives(api, id, key, result)
+    if not api.GetQuestObjectives then return end
+    local list = api.GetQuestObjectives(id)
+    if not visible(list) or type(list) ~= "table" then return end
+    for i = 1, math.min(#list, 32) do
+        local ok, record = pcall(objective, list[i])
+        if ok and record then result[key .. "o" .. i] = record end
+    end
+end
+
 local function quests()
     local api = C_QuestLog
     if not api or not api.GetNumQuestLogEntries or not api.GetInfo then return end
     local rows, total = api.GetNumQuestLogEntries()
     if not integer(rows) or rows < 0 or rows > 1000 then return end
-    local active, seen = {}, 0
+    local active, seen, states, objectives = {}, 0, {}, {}
     for i = 1, rows do
         local d = api.GetInfo(i)
         if not visible(d) or type(d) ~= "table" or not visible(d.isHeader) then return end
@@ -75,6 +118,9 @@ local function quests()
             local k = "q" .. id
             if not active[k] then
                 active[k] = true
+                local ok, value = pcall(questState, api, d, id)
+                if ok then states[k] = value end
+                pcall(collectObjectives, api, id, k, objectives)
                 seen = seen + 1
             end
         end
@@ -82,7 +128,7 @@ local function quests()
     -- Do not treat hidden entries or a failed read as an empty quest log.
     if not visible(total) or (integer(total) and total > seen) then return end
     if rows == 0 and total ~= 0 then return end
-    return active, seen
+    return active, seen, states, objectives
 end
 
 local function capture()
@@ -92,8 +138,8 @@ local function capture()
     if identity and identity ~= guid then return end
     identity = guid
     local db = StreetwizCompanionDB
-    if type(db) ~= "table" or db.schema ~= 1 or db.guid ~= guid then
-        db = {schema = 1, guid = guid}
+    if type(db) ~= "table" or (db.schema ~= 1 and db.schema ~= 2) or db.guid ~= guid then
+        db = {schema = 2, guid = guid}
     end
     local stamp = GetServerTime()
     if not integer(stamp) or stamp < 1 then return end
@@ -101,8 +147,9 @@ local function capture()
     if ok and reps then
         db.reps, db.repCount, db.repTime = reps, nr, stamp
     end
-    local success, active, nq = pcall(quests)
+    local success, active, nq, states, objectives = pcall(quests)
     if success and active then
+        db.schema, db.states, db.objectives = 2, states, objectives
         db.active, db.questCount, db.questTime = active, nq, stamp
     end
     StreetwizCompanionDB = db
@@ -135,5 +182,11 @@ SLASH_STREETWIZCOMPANION1 = "/swcomp"
 SlashCmdList.STREETWIZCOMPANION = function()
     capture()
     local db = StreetwizCompanionDB or {}
-    print("Streetwiz Companion 0.1.0 | Factions", db.repCount or "-", "| Quests", db.questCount or "-", "| Save with /reload")
+    local goals, complete = 0, 0
+    for _ in pairs(db.objectives or {}) do goals = goals + 1 end
+    for _, state in pairs(db.states or {}) do
+        if state == 1 then complete = complete + 1 end
+    end
+    print("Streetwiz Companion 0.2.0 | Factions", db.repCount or "-", "| Quests", db.questCount or "-",
+        "| Objectives", goals, "| Ready", complete, "| Save with /reload")
 end

@@ -1,6 +1,6 @@
 # Streetwiz Companion
 
-A small, read-only World of Warcraft Forever addon for local dashboards. It records the current character's reputation standings and active quest IDs. It runs without a minimap button or extra libraries.
+A small, read-only World of Warcraft Forever addon for local dashboards. It records the current character's reputation standings, active quest IDs, objective labels, counts and completion flags. It runs without a minimap button or extra libraries.
 
 ## Installation
 
@@ -12,23 +12,28 @@ A small, read-only World of Warcraft Forever addon for local dashboards. It reco
 
 ## Daten und Datenschutz
 
-Das Addon erfasst den Ruf und die IDs der aktiven Quests je Charakter. Mit `/swcomp` siehst du die zuletzt erfassten Anzahlen. Erst nach `/reload` oder dem Ausloggen kann ein lokales Dashboard die neue Datei lesen. Bei fehlenden Einträgen die Gruppen im Ruf- und Questfenster aufklappen und erneut speichern.
+Das Addon erfasst Ruf, aktive Quest-IDs, Zieltexte, Zähler und gemeldeten Abgabestatus je Charakter. Mit `/swcomp` siehst du die zuletzt erfassten Anzahlen. Erst nach `/reload` oder dem Ausloggen kann ein lokales Dashboard die neue Datei lesen. Bei fehlenden Einträgen die Gruppen im Ruf- und Questfenster aufklappen und erneut speichern.
 
 WoW speichert die Daten im persönlichen WTF-Ordner. Diese Datei enthält auch eine Charakterkennung. Bitte keine gespeicherten Spielstände auf GitHub hochladen.
 
+Bei einem Update im laufenden Spiel lädt das erste `/reload` den neuen Code. Mit `/swcomp` prüfen und noch einmal `/reload` eingeben, um die neuen Daten zu speichern.
+
 ## Snapshot format
 
-The game serializes `StreetwizCompanionDB` into the character's SavedVariables folder. Schema 1 has the following fields.
+The game serializes `StreetwizCompanionDB` into the character's SavedVariables folder. Schema 2 retains the schema 1 fields and adds two optional maps. It has the following fields.
 
 | Field | Meaning |
 | --- | --- |
 | `schema`, `guid` | Format version and character GUID for matching a local profile |
 | `reps`, `repCount`, `repTime` | Map from `f<id>` to absolute standing, number of factions, server timestamp in seconds |
 | `active`, `questCount`, `questTime` | Map from `q<id>` to true, number of active quests, server timestamp in seconds |
+| `states` | `q<id>` to 1 ready, 0 incomplete or -1 failed. Missing means unknown. |
+| `objectives` | `q<id>o<index>` to `current/required/finished/type/label`. Split only at the first four slashes. Missing numbers use -1. Finished is 1, 0 or -1 for unknown. |
 
+Both maps belong to the same snapshot as `active`. Objective counts never imply a turn-in. The game may omit individual objectives or their status.
 An absent section means data was unavailable. An empty active map with a zero count is a valid observation. Each section keeps its own last successful timestamp. The game can hide individual entries, so a missing faction has no implied rank. The addon leaves the player's UI settings unchanged.
 
-The addon sends no data and performs no gameplay actions. It saves no account credentials, inventory, chat history or quest text. No external dashboard is required to run it.
+The addon sends no data and performs no gameplay actions. It saves no account credentials, inventory, chat history or quest descriptions. No external dashboard is required to run it.
 
 ## Compatibility
 
