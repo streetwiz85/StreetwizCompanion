@@ -1,8 +1,8 @@
 ## Interface: 16001
 ## Title: Streetwiz Companion
-## Notes: Saves local reputation and quest progress for this character.
-## Notes-deDE: Speichert Ruf und Questfortschritt dieses Charakters lokal.
-## Version: 0.2.0
+## Notes: Saves local reputation, quest progress and raid lockouts for this character.
+## Notes-deDE: Speichert Ruf, Questfortschritt und Raidsperren dieses Charakters lokal.
+## Version: 0.3.0
 ## SavedVariablesPerCharacter: StreetwizCompanionDB
 
 StreetwizCompanion.lua

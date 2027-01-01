@@ -1,6 +1,6 @@
 # Streetwiz Companion
 
-A small, read-only World of Warcraft Forever addon for local dashboards. It records the current character's reputation standings, active quest IDs, objective labels, counts and completion flags. It runs without a minimap button or extra libraries.
+A small, read-only World of Warcraft Forever addon for local dashboards. It records the current character's reputation standings, active quest IDs, objective labels, counts, completion flags and raid lockouts. It runs without a minimap button or extra libraries.
 
 ## Installation
 
@@ -18,15 +18,23 @@ WoW speichert die Daten im persönlichen WTF-Ordner. Diese Datei enthält auch e
 
 Bei einem Update im laufenden Spiel lädt das erste `/reload` den neuen Code. Mit `/swcomp` prüfen und noch einmal `/reload` eingeben, um die neuen Daten zu speichern.
 
+## Raid lockouts · 0.3
+
+Open the Raid Info window and run `/swcomp`. Wait a few seconds for the server response, then use `/reload` to save. The command displays the previous snapshot while requesting a new one. A dash means no valid snapshot yet. Unreported encounters have unknown status. No lockout identifier, names of raid members or loot reservations are collected.
+
+Nach dem Update im laufenden Spiel einmal `/reload` eingeben. Raid-Info öffnen, `/swcomp` eingeben, einige Sekunden auf die Serverantwort warten und erneut `/reload` ausführen. Erfasst werden lokal der Raidname, der Resetzeitpunkt, der gemeldete Fortschritt und verfügbare Bossnamen mit Killstatus. Ein fehlender Eintrag belegt keine freie ID.
+
 ## Snapshot format
 
-The game serializes `StreetwizCompanionDB` into the character's SavedVariables folder. Schema 2 retains the schema 1 fields and adds two optional maps. It has the following fields.
+The game serializes `StreetwizCompanionDB` into the character's SavedVariables folder. Schema 2 retains the schema 1 fields and adds optional maps. It has the following fields.
 
 | Field | Meaning |
 | --- | --- |
 | `schema`, `guid` | Format version and character GUID for matching a local profile |
 | `reps`, `repCount`, `repTime` | Map from `f<id>` to absolute standing, number of factions, server timestamp in seconds |
 | `active`, `questCount`, `questTime` | Map from `q<id>` to true, number of active quests, server timestamp in seconds |
+| `raidTime`, `raidCount` | Server timestamp and number of locked raids from the last successful response |
+| `raidLog` | `rN` holds name/reset timestamp/encounter count/progress. Optional `rNbM` holds 1 or 0 and the boss name separated by a slash |
 | `states` | `q<id>` to 1 ready, 0 incomplete or -1 failed. Missing means unknown. |
 | `objectives` | `q<id>o<index>` to `current/required/finished/type/label`. Split only at the first four slashes. Missing numbers use -1. Finished is 1, 0 or -1 for unknown. |
 

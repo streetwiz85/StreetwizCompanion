@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0 · 2027-01-01
+
+- Request raid information on entering the world, after a boss kill and with /swcomp.
+- Record saved raids, server reset times and reported encounter states per character.
+- Keep the previous raid snapshot when the API is unavailable. Skip hidden encounter details.
+
 ## 0.2.0 · 2026-12-31
 
 - Save active quest objectives and completion flags when available.

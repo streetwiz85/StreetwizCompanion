@@ -131,6 +131,52 @@ local function quests()
     return active, seen, states, objectives
 end
 
+-- Only consume a server response. A missing response does not imply a free ID.
+local raidPending = false
+local function requestRaids()
+    if ready and type(RequestRaidInfo) == "function" then pcall(RequestRaidInfo) end
+end
+
+local function raidLabel(value)
+    if not visible(value) or type(value) ~= "string" then return end
+    if #value == 0 or #value > 180 or value:find('[%c/|"\\]') then return end
+    return value
+end
+
+local function raidSnapshot(stamp)
+    if type(GetNumSavedInstances) ~= "function" or type(GetSavedInstanceInfo) ~= "function" then return end
+    local count = GetNumSavedInstances()
+    if not integer(count) or count < 0 or count > 200 then return end
+    local log, found = {}, 0
+    for i = 1, count do
+        local name, _, reset, _, locked, _, _, isRaid, _, _, total, progress = GetSavedInstanceInfo(i)
+        if not visible(isRaid) or type(isRaid) ~= "boolean" then return end
+        if isRaid then
+            if not visible(locked) or type(locked) ~= "boolean" then return end
+            if locked then
+                if not integer(reset) or reset < 0 or reset > 2678400 then return end
+                if reset > 0 then
+                    if not raidLabel(name) or not integer(total) or total < 0 or total > 64 then return end
+                    if not integer(progress) or progress < 0 or progress > total then return end
+                    found = found + 1
+                    local key = "r" .. found
+                    log[key] = name .. "/" .. (stamp + reset) .. "/" .. total .. "/" .. progress
+                    if type(GetSavedInstanceEncounterInfo) == "function" then
+                        for j = 1, total do
+                            local ok, boss, _, killed = pcall(GetSavedInstanceEncounterInfo, i, j)
+                            if ok and raidLabel(boss) and visible(killed) and type(killed) == "boolean" then
+                                log[key .. "b" .. j] = (killed and "1/" or "0/") .. boss
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return log, found
+end
+
+
 local function capture()
     if not ready then return end
     local guid = UnitGUID("player")
@@ -152,6 +198,13 @@ local function capture()
         db.schema, db.states, db.objectives = 2, states, objectives
         db.active, db.questCount, db.questTime = active, nq, stamp
     end
+    if raidPending then
+        local valid, log, n = pcall(raidSnapshot, stamp)
+        raidPending = false
+        if valid and log then
+            db.raidLog, db.raidCount, db.raidTime = log, n, stamp
+        end
+    end
     StreetwizCompanionDB = db
 end
 
@@ -168,25 +221,35 @@ events:RegisterEvent("PLAYER_ENTERING_WORLD")
 events:RegisterEvent("UPDATE_FACTION")
 events:RegisterEvent("QUEST_LOG_UPDATE")
 events:RegisterEvent("PLAYER_LOGOUT")
+pcall(events.RegisterEvent, events, "UPDATE_INSTANCE_INFO")
+pcall(events.RegisterEvent, events, "BOSS_KILL")
 events:SetScript("OnEvent", function(_, event)
     if event == "PLAYER_LOGOUT" then
         capture()
         ready = false
         return
     end
-    if event == "PLAYER_ENTERING_WORLD" then ready = true end
+    if event == "PLAYER_ENTERING_WORLD" then
+        ready = true
+        requestRaids()
+    elseif event == "UPDATE_INSTANCE_INFO" and ready then
+        raidPending = true
+    elseif event == "BOSS_KILL" and ready and type(RequestRaidInfo) == "function" then
+        C_Timer.After(3, requestRaids)
+    end
     schedule()
 end)
 
 SLASH_STREETWIZCOMPANION1 = "/swcomp"
 SlashCmdList.STREETWIZCOMPANION = function()
     capture()
+    requestRaids()
     local db = StreetwizCompanionDB or {}
     local goals, complete = 0, 0
     for _ in pairs(db.objectives or {}) do goals = goals + 1 end
     for _, state in pairs(db.states or {}) do
         if state == 1 then complete = complete + 1 end
     end
-    print("Streetwiz Companion 0.2.0 | Factions", db.repCount or "-", "| Quests", db.questCount or "-",
-        "| Objectives", goals, "| Ready", complete, "| Save with /reload")
+    print("Streetwiz Companion 0.3.0 | Factions", db.repCount or "-", "| Quests", db.questCount or "-",
+        "| Objectives", goals, "| Ready", complete, "| Saved raids", db.raidCount or "-", "| Wait for raid info, then /reload")
 end
